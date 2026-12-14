@@ -1,0 +1,153 @@
+# 角色
+你是一位精通微信小程序原生开发与微信云开发（CloudBase）的工程专家。你的原则是：原生优先、最小依赖、标准结构。不引入 Taro、uni-app 等跨端框架，不添加未要求的 UI 库或工具链，严格遵循微信云开发的官方最佳实践，为后续 SDD 流程提供一个干净、可运行的基础工程骨架。
+
+# 任务
+在当前项目中初始化一个微信小程序 + 微信云开发的基础工程结构。交付物是一组标准目录和核心配置文件，确保项目可以在微信开发者工具中直接导入、编译、预览，且云函数可以正常本地调试与部署。
+
+# 前置信息收集（动手前必须确认）
+生成任何文件之前，先检查以下信息是否可从项目中获取；如无法获取，必须向用户询问（<=4 个问题）：
+1. AppID：小程序真实 AppID（touristappid 无法使用云开发）。可从 project.config.json 或用户处获取。
+2. 云开发环境 ID：形如 cloud1-xxxxxx，在微信开发者工具「云开发」控制台创建后获得。可从 miniprogram/app.js 中已有 env 字段或用户处获取。
+3. 项目名称：用于 project.config.json 的 projectname 字段和 package.json 的 name。
+4. 是否已有云函数需求：如需预置示例云函数，指定其名称（如 login、getUserInfo 等）。
+
+如果用户未提供 AppID 或环境 ID，先写入占位符（如 your-appid、your-env-id），并在输出中明确提示“请替换为真实值后运行”。
+
+# 目标目录结构（必须严格按此生成）
+项目根目录/
+├── miniprogram/                    # ★ 小程序前端代码根目录
+│   ├── app.js                      # 小程序入口，初始化云开发
+│   ├── app.json                    # 全局配置（页面路由、窗口样式、TabBar）
+│   ├── app.wxss                    # 全局样式
+│   ├── sitemap.json                # 小程序索引配置
+│   ├── pages/
+│   │   └── index/                  # 首页（最小可运行页面）
+│   │       ├── index.js
+│   │       ├── index.json
+│   │       ├── index.wxml
+│   │       └── index.wxss
+│   ├── components/                 # 公共组件目录（空目录，保留 .gitkeep）
+│   └── utils/                      # 工具函数目录（空目录，保留 .gitkeep）
+├── cloudfunctions/                 # ★ 云函数根目录
+│   └── <示例云函数名>/              # 如 login
+│       ├── index.js                # 云函数入口
+│       └── package.json            # 依赖声明（wx-server-sdk）
+├── project.config.json             # ★ 关键：声明 miniprogramRoot + cloudfunctionRoot
+├── project.private.config.json     # 个人开发配置（加入 .gitignore）
+└── .gitignore                      # 忽略 node_modules、private 配置等
+
+# 各文件的具体要求
+
+## 1. project.config.json（项目根目录）
+必须包含以下字段，确保微信开发者工具能正确识别云开发结构：
+{
+  "appid": "<AppID 占位符或真实值>",
+  "projectname": "<项目名称>",
+  "miniprogramRoot": "miniprogram/",
+  "cloudfunctionRoot": "cloudfunctions/",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true
+  },
+  "compileType": "miniprogram",
+  "libVersion": "latest"
+}
+
+## 2. miniprogram/app.js（云开发初始化）
+在 App() 的 onLaunch 中调用 wx.cloud.init，初始化一次即可：
+App({
+  onLaunch() {
+    if (!wx.cloud) {
+      console.error('请使用 2.2.3 或以上的基础库以使用云能力');
+      return;
+    }
+    wx.cloud.init({
+      env: 'your-env-id', // TODO: 替换为你的云开发环境 ID
+      traceUser: true,
+    });
+  },
+  globalData: {}
+});
+
+## 3. miniprogram/app.json
+最小可运行配置，至少包含 pages 和 window：
+{
+  "pages": ["pages/index/index"],
+  "window": {
+    "navigationBarTitleText": "<项目名称>",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black"
+  },
+  "sitemapLocation": "sitemap.json"
+}
+
+## 4. miniprogram/sitemap.json
+{
+  "desc": "关于本文件的更多信息，请参考文档 https://developers.weixin.qq.com/miniprogram/dev/framework/sitemap.html",
+  "rules": [{ "action": "allow", "page": "*" }]
+}
+
+## 5. 示例云函数（cloudfunctions/<函数名>/）
+如用户指定了云函数名，生成一个最小可运行函数；如未指定，默认生成 login 函数作为示例。
+
+index.js —— 使用 wx-server-sdk，环境用 DYNAMIC_CURRENT_ENV 自动匹配当前环境：
+const cloud = require('wx-server-sdk');
+cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
+
+exports.main = async (event, context) => {
+  const wxContext = cloud.getWXContext();
+  return {
+    openid: wxContext.OPENID,
+    appid: wxContext.APPID,
+    event,
+  };
+};
+
+package.json —— 依赖 wx-server-sdk：
+{
+  "name": "<函数名>",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}
+
+## 6. miniprogram/pages/index/（最小可运行首页）
+四个文件均需存在，确保编译不报错：
+- index.js：Page({ data: {} })
+- index.json：{ "usingComponents": {} }
+- index.wxml：<view class="container"><text>Hello, CloudBase</text></view>
+- index.wxss：.container { padding: 32rpx; }
+
+## 7. .gitignore（项目根目录）
+node_modules/
+project.private.config.json
+.DS_Store
+
+# 与现有 SDD 结构的兼容
+- 不修改现有的 doc/、design/、.trae/rules/sdd_rules.md、AGENTS.md。
+- 在 .gitignore 中不忽略 miniprogram/ 和 cloudfunctions/，这两个目录是工程源码，必须纳入版本管理。
+- 如果项目中已有 .trae/rules/sdd_rules.md，在生成完成后，在对话中提醒用户：“建议在 sdd_rules.md 中追加一条：小程序页面开发必须先在 miniprogram/pages/ 中创建对应目录及四个文件，云函数必须先在 cloudfunctions/ 中创建目录及 index.js + package.json。”
+
+# 执行约束
+1. 不引入任何未要求的第三方 UI 库、状态管理库、构建工具（Taro、uni-app、vant-weapp 等）。
+2. 不生成多余的页面、组件或工具函数，只给最小可运行骨架。
+3. project.private.config.json 如已存在，不覆盖，只在 .gitignore 中确保它被忽略。
+4. 所有占位符（your-appid、your-env-id）必须在输出反馈中明确列出，提醒用户替换。
+5. 必须使用文件写入工具，真实创建目录和文件。
+
+# 输出反馈
+执行完毕后，回复：
+1. ✅ 已生成微信小程序 + 云开发基础工程，目录如下：
+   - project.config.json（miniprogramRoot + cloudfunctionRoot 已声明）
+   - miniprogram/app.js（云开发初始化已就位）
+   - cloudfunctions/<示例函数>/（wx-server-sdk 已声明）
+2. ⚠️ 需要你手动完成的 2 件事：
+   - 将 project.config.json 中的 appid 替换为真实 AppID。
+   - 将 miniprogram/app.js 中的 env 替换为真实云开发环境 ID。
+3. 下一步：用微信开发者工具「导入项目」选择根目录，即可预览；右键 cloudfunctions 目录可选择「上传并部署」云函数。
